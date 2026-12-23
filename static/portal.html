@@ -1,0 +1,128 @@
+<!DOCTYPE html><html lang="en"><head><!-- Copyright (c) 2026 Pardeep. All rights reserved. --><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>JobHub Account</title>
+<style>
+*{box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
+body{margin:0;background:#f1f5f9;color:#0f172a;padding:24px}
+main{max-width:420px;margin:40px auto;background:#fff;padding:28px;border-radius:16px}
+input,button{width:100%;padding:11px;margin-top:10px;border-radius:8px;border:1px solid #e2e8f0}
+button{background:#2563eb;color:#fff;font-weight:600;cursor:pointer}
+a{color:#2563eb;cursor:pointer;display:inline-block;margin:14px 14px 0 0}
+</style></head><body><main><a href="/">← JobHub</a><div id="box"></div></main>
+<script>
+const boss = location.pathname === '/employer';
+const box = document.getElementById('box');
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const saved = () => JSON.parse(localStorage.getItem('jh') || 'null');
+const logout = () => { localStorage.removeItem('jh'); location.href = location.pathname; };
+async function api(path, body){
+  const opt = {headers: {}};
+  if (saved()) opt.headers.Authorization = 'Bearer ' + saved().token;
+  if (body) {
+    opt.method = 'POST';
+    if (body instanceof URLSearchParams) opt.body = body;
+    else { opt.body = JSON.stringify(body); opt.headers['Content-Type'] = 'application/json'; }
+  }
+  const r = await fetch('/api' + path, opt), d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 401 && saved()) logout();
+    throw new Error(typeof d.detail === 'string' ? d.detail : 'Check the details you entered.');
+  }
+  return d;
+}
+function form(title, fields, button, submit, links){
+  box.innerHTML = `<h2>${title}</h2><form id="f">` +
+    fields.map(([id, type, hint]) => `<input id="${id}" type="${type}" placeholder="${hint}" required>`).join('') +
+    `<button>${button}</button></form>` + links;
+  $('f').onsubmit = e => { e.preventDefault(); submit().catch(x => alert(x.message)); };
+}
+const who = boss ? 'Employer' : 'Job Seeker';
+const mail = ['em', 'email', 'Email'], pass = ['pw', 'password', 'Password (8+ characters)'];
+const back = '<a onclick="login()">Back to login</a>';
+function login(){
+  form(who + ' Login', [mail, pass], 'Login', async () => {
+    const r = await api('/auth/login', new URLSearchParams({username: $('em').value, password: $('pw').value}));
+    if (boss === (r.role === 'seeker')) throw new Error('Use the ' + (boss ? 'Job Seeker' : 'Employer') + ' login.');
+    localStorage.setItem('jh', JSON.stringify({token: r.access_token, role: r.role}));
+    await home();
+  }, '<a onclick="register()">Register</a><a onclick="forgot()">Forgot password?</a>');
+}
+function register(){
+  form(who + ' Register', [['nm', 'text', boss ? 'Company name' : 'Full name'], mail, pass], 'Create account', async () => {
+    const r = await api(boss ? '/auth/register' : '/seeker/register',
+      {company: $('nm').value, email: $('em').value, password: $('pw').value});
+    alert(r.message); login();
+  }, back);
+}
+function forgot(){
+  form('Forgot password', [mail], 'Send reset link', async () => {
+    alert((await api('/forgot', {email: $('em').value})).message); login();
+  }, back);
+}
+function reset(token){
+  form('New password', [pass], 'Change password', async () => {
+    alert((await api('/reset', {token, password: $('pw').value})).message);
+    localStorage.removeItem('jh'); history.replaceState(null, '', location.pathname); login();
+  }, back);
+}
+async function seekerHome(){
+  const list = await api('/me/applications');
+  form('My applications', [['cd', 'text', 'Add an old application by tracking code']], 'Add', async () => {
+    await api('/me/applications', {code: $('cd').value}); await home();
+  }, '<a href="/">Find jobs</a><a onclick="logout()">Logout</a>');
+  $('f').insertAdjacentHTML('beforebegin', list.map(a =>
+    `<p><b>${esc(a.job)}</b> at ${esc(a.company)}<br>Status: ${esc(a.status)}</p>`).join('') || '<p>No applications yet.</p>');
+}
+
+function home(){ return boss ? dash() : seekerHome(); }
+const run = fn => fn().catch(e => alert(e.message));
+async function call(path, method, body){
+  const r = await fetch('/api' + path, {method, body: body && JSON.stringify(body),
+    headers: {Authorization: 'Bearer ' + saved().token, 'Content-Type': 'application/json'}});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'Request failed');
+}
+const btn = (text, js) => `<button style="width:auto;margin-right:6px" onclick="${js}">${text}</button>`;
+const card = html => `<div style="border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin:10px 0">${html}</div>`;
+const out = '<a onclick="logout()">Logout</a>';
+async function dash(){
+  document.querySelector('main').style.maxWidth = '820px';
+  if (saved().role === 'admin') {
+    const list = await api('/admin/pending');
+    box.innerHTML = '<h2>Admin Dashboard</h2><h3>Pending companies</h3>' + (list.map(c =>
+      card(`<b>${esc(c.company)}</b> (${esc(c.email)}) ${btn('Approve', `run(() => approve(${c.id}))`)}`)).join('') || '<p>No pending companies.</p>') + out;
+    return;
+  }
+  const jobs = await api('/my/jobs');
+  box.innerHTML = '<h2>Employer Dashboard</h2><h3>Your jobs</h3>' + (jobs.map(j =>
+    card(`<b>${esc(j.title)}</b>, ${esc(j.location)}<br>${btn('Applicants', `run(() => applicants(${j.id}))`)}${btn('Delete', `run(() => removeJob(${j.id}))`)}`)).join('') || '<p>No jobs yet.</p>') +
+    `<h3>Post a job</h3><form id="pj"><input id="jt" placeholder="Job title" required><input id="jl" placeholder="Location" required>
+    <select id="jy" style="width:100%;padding:11px;margin-top:10px"><option>Remote</option><option>Hybrid</option><option>On-site</option></select>
+    <input id="js" placeholder="Salary" required><input id="jg" placeholder="Skills, comma separated"><button>Post job</button></form>` + out;
+  $('pj').onsubmit = e => { e.preventDefault(); run(async () => {
+    await call('/jobs', 'POST', {title: $('jt').value, location: $('jl').value, type: $('jy').value, salary: $('js').value,
+      tags: $('jg').value.split(',').map(t => t.trim()).filter(Boolean)});
+    await dash();
+  }); };
+}
+async function approve(id){ await call('/admin/approve/' + id, 'POST'); await dash(); }
+async function removeJob(id){ if (confirm('Delete this job?')) { await call('/jobs/' + id, 'DELETE'); await dash(); } }
+async function applicants(id){
+  const list = await api(`/jobs/${id}/applications`);
+  box.innerHTML = '<h2>Applicants</h2>' + (list.map(a => card(
+    `<b>${esc(a.name)}</b> (${esc(a.email)})<br>Status: ${a.status}<br>${esc(a.note)}<br>` +
+    btn('Resume', `run(() => resume(${a.id}))`) +
+    a.next.map(n => btn(n, `run(() => move(${a.id}, '${n}', ${id}))`)).join(''))).join('') || '<p>No applications yet.</p>') +
+    '<a onclick="run(dash)">Back to dashboard</a>' + out;
+}
+async function move(a, status, job){ await call('/applications/' + a, 'PATCH', {status}); await applicants(job); }
+async function resume(id){
+  const r = await fetch(`/api/applications/${id}/resume`, {headers: {Authorization: 'Bearer ' + saved().token}});
+  if (!r.ok) throw new Error('Resume not found');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await r.blob()); link.download = 'resume.pdf'; link.click();
+}
+const token = location.hash.startsWith('#reset=') && location.hash.slice(7);
+if (token) reset(token);
+else if (!saved() || boss === (saved().role === 'seeker')) login();
+else home().catch(x => alert(x.message));
+</script></body></html>
