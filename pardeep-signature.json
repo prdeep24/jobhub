@@ -1,0 +1,8 @@
+{
+  "algorithm": "Ed25519",
+  "format_version": "1.0",
+  "key_id": "KEY-856AD8AB231BC046",
+  "manifest_sha256": "46232d843625bba71be626d919914020fd49773d398bc6f9eb6956e0a50826c4",
+  "signature": "owugO3eAdYuC4T/yk/6H7opu9q2cnuU1Vy6vZycS2r8SHj/9Dnx+yAtKvxWp9hkQTDhZK/TuTmiRXTm6muqUDA==",
+  "signed_at": "2026-12-23T04:58:20Z"
+}
