@@ -1,0 +1,19 @@
+# Pardeep Protection configuration. Contains NO secrets (no tokens, no private keys).
+
+[project]
+project_id = "PK-PROJ-J4AVNEAU"
+verification_id = "PK-VRF-54AE5GE4"
+name = "JobHub"
+owner = "Pardeep Kumar"
+verification_url = "https://verify.pardeep.org"
+
+[sdk]
+enabled = true
+manifest_file = "pardeep-manifest.json"
+signature_file = "pardeep-signature.json"
+key_id = "KEY-856AD8AB231BC046"
+template_version = "1.0.0"
+
+[integrity]
+algorithm = "sha256"
+exclude = []
